@@ -1,0 +1,36 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: opinion-poll
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/opinion_poll}
+    username: ${DB_USERNAME:poll_user}
+    password: ${DB_PASSWORD:poll_password}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: true
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+app:
+  base-url: ${APP_BASE_URL:http://localhost:8080}
+  jwt:
+    secret: ${JWT_SECRET:change-this-256-bit-secret-key-for-production-use-only-123456}
+    expiration-ms: 86400000
+  admin:
+    default-username: ${ADMIN_USERNAME:admin}
+    default-password: ${ADMIN_PASSWORD:admin123}
+  whatsapp:
+    provider: ${WHATSAPP_PROVIDER:waha} # 'waha' or 'mock'
+    waha-base-url: ${WAHA_BASE_URL:http://localhost:3000}
+    waha-session: ${WAHA_SESSION:default}
+    dispatch-delay-ms: 4000
+    max-retries: 3

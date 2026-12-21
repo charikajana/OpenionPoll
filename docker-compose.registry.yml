@@ -1,0 +1,30 @@
+# Lightweight 100% Open-Source Build Storage (OCI/Docker Registry + Web UI)
+# Start with: docker-compose -f docker-compose.registry.yml up -d
+services:
+  registry:
+    image: registry:2
+    container_name: opinion-poll-registry
+    ports:
+      - "5000:5000"
+    environment:
+      REGISTRY_STORAGE_DELETE_ENABLED: "true"
+    volumes:
+      - registry_data:/var/lib/registry
+    restart: unless-stopped
+
+  registry-ui:
+    image: joxit/docker-registry-ui:latest
+    container_name: opinion-poll-registry-ui
+    ports:
+      - "5001:80"
+    environment:
+      - SINGLE_REGISTRY=true
+      - REGISTRY_TITLE=OpinionPoll Open-Source Build Storage
+      - NGINX_PROXY_PASS_URL=http://registry:5000
+      - DELETE_IMAGES=true
+    depends_on:
+      - registry
+    restart: unless-stopped
+
+volumes:
+  registry_data:

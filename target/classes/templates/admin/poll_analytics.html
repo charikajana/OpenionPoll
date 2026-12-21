@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Poll Analytics — Opinion Poll</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+</head>
+<body class="bg-light">
+<nav class="navbar navbar-dark bg-dark px-4">
+    <a href="/admin/dashboard" class="navbar-brand">← Back to Dashboard</a>
+    <span class="text-white fw-semibold" th:text="${analytics.title}">Poll Analytics</span>
+</nav>
+
+<div class="container py-4">
+    <div th:if="${param.distributed}" class="alert alert-success">
+        Poll queued for WhatsApp distribution! Messages are being sent with rate-limiting.
+    </div>
+
+    <!-- KPI Cards -->
+    <div class="row g-3 mb-4">
+        <div class="col-md-3">
+            <div class="card text-center p-3 shadow-sm">
+                <div class="text-muted small">Invited</div>
+                <div class="fs-3 fw-bold" th:text="${analytics.totalInvited}">0</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card text-center p-3 shadow-sm">
+                <div class="text-muted small">WhatsApp Sent</div>
+                <div class="fs-3 fw-bold text-primary" th:text="${analytics.totalSent}">0</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card text-center p-3 shadow-sm">
+                <div class="text-muted small">Responses</div>
+                <div class="fs-3 fw-bold text-success" th:text="${analytics.totalVoted}">0</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card text-center p-3 shadow-sm">
+                <div class="text-muted small">Response Rate</div>
+                <div class="fs-3 fw-bold" th:text="${analytics.responseRatePercent} + '%'">0%</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Group Filter -->
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h5 class="mb-0">Results Breakdown</h5>
+        <form method="get" class="d-flex gap-2">
+            <select name="group" class="form-select form-select-sm" onchange="this.form.submit()">
+                <option value="ALL" th:selected="${selectedGroup == 'ALL'}">All Groups</option>
+                <option th:each="g : ${groups}" th:value="${g.code}" th:text="${g.code}"
+                        th:selected="${selectedGroup == g.code}"></option>
+            </select>
+        </form>
+    </div>
+
+    <!-- Question Charts -->
+    <div class="row g-4 mb-4">
+        <div class="col-md-6" th:each="q, iter : ${analytics.questions}">
+            <div class="card shadow-sm p-3">
+                <h6 class="fw-semibold mb-3" th:text="${q.questionText}">Question</h6>
+                <canvas th:id="'chart_' + ${iter.index}" height="180"></canvas>
+                <ul class="list-group list-group-flush mt-3">
+                    <li class="list-group-item d-flex justify-content-between" th:each="o : ${q.options}">
+                        <span th:text="${o.optionText}">Option</span>
+                        <span><strong th:text="${o.voteCount}">0</strong> (<span th:text="${o.percentage}">0</span>%)</span>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <!-- Group Participation Table -->
+    <div class="card shadow-sm">
+        <div class="card-header fw-semibold">Department Participation</div>
+        <div class="table-responsive">
+            <table class="table table-sm mb-0">
+                <thead><tr><th>Group</th><th>Invited</th><th>Voted</th></tr></thead>
+                <tbody>
+                    <tr th:each="gb : ${analytics.groupBreakdown}">
+                        <td th:text="${gb.groupCode}">CSE</td>
+                        <td th:text="${gb.invited}">0</td>
+                        <td th:text="${gb.voted}">0</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script th:inline="javascript">
+    const questions = /*[[${analytics.questions}]]*/ [];
+    questions.forEach((q, idx) => {
+        const ctx = document.getElementById('chart_' + idx);
+        if (!ctx) return;
+        new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: q.options.map(o => o.optionText),
+                datasets: [{
+                    label: 'Votes',
+                    data: q.options.map(o => o.voteCount),
+                    backgroundColor: ['#0d6efd', '#198754', '#ffc107', '#dc3545', '#6f42c1']
+                }]
+            },
+            options: { responsive: true, plugins: { legend: { display: false } } }
+        });
+    });
+</script>
+</body>
+</html>

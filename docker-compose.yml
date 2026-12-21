@@ -1,0 +1,31 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: opinion-poll-db
+    environment:
+      POSTGRES_DB: opinion_poll
+      POSTGRES_USER: poll_user
+      POSTGRES_PASSWORD: poll_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U poll_user -d opinion_poll"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  waha:
+    image: devlikeapro/waha:latest
+    container_name: opinion-poll-waha
+    ports:
+      - "3000:3000"
+    environment:
+      - WHATSAPP_DEFAULT_ENGINE=WEBJS
+    volumes:
+      - waha_sessions:/app/.sessions
+
+volumes:
+  pgdata:
+  waha_sessions:
