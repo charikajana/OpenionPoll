@@ -32,5 +32,6 @@ app:
     provider: ${WHATSAPP_PROVIDER:waha} # 'waha' or 'mock'
     waha-base-url: ${WAHA_BASE_URL:http://localhost:3000}
     waha-session: ${WAHA_SESSION:default}
+    waha-api-key: ${WAHA_API_KEY:}
     dispatch-delay-ms: 4000
     max-retries: 3

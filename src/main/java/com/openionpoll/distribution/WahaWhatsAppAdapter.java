@@ -18,8 +18,13 @@ public class WahaWhatsAppAdapter implements WhatsAppGateway {
 
     public WahaWhatsAppAdapter(
             @Value("${app.whatsapp.waha-base-url}") String baseUrl,
-            @Value("${app.whatsapp.waha-session}") String sessionName) {
-        this.restClient = RestClient.builder().baseUrl(baseUrl).build();
+            @Value("${app.whatsapp.waha-session}") String sessionName,
+            @Value("${app.whatsapp.waha-api-key:}") String apiKey) {
+        RestClient.Builder builder = RestClient.builder().baseUrl(baseUrl);
+        if (apiKey != null && !apiKey.isBlank()) {
+            builder.defaultHeader("X-Api-Key", apiKey.trim());
+        }
+        this.restClient = builder.build();
         this.sessionName = sessionName;
     }
 
