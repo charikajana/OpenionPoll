@@ -31,7 +31,11 @@ public class WahaWhatsAppAdapter implements WhatsAppGateway {
             this.apiKeyRef.set(apiKey.trim());
         }
         String resolvedUrl = resolveWahaBaseUrl(baseUrl);
+        var wahaFactory = new SimpleClientHttpRequestFactory();
+        wahaFactory.setConnectTimeout(5000);
+        wahaFactory.setReadTimeout(15000);
         this.restClient = RestClient.builder()
+                .requestFactory(wahaFactory)
                 .baseUrl(resolvedUrl)
                 .requestInterceptor((request, body, execution) -> {
                     String key = apiKeyRef.get();
