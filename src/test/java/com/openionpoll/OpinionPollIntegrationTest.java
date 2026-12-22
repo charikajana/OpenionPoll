@@ -85,7 +85,10 @@ class OpinionPollIntegrationTest {
                 ))
         );
 
-        // 6. Verify dashboard analytics
+        // 6. Verify dashboard analytics (both ALL and CSE filter)
+        var allAnalytics = pollService.getAnalytics(poll.getId(), "ALL");
+        assertEquals(1, allAnalytics.totalVoted());
+
         var analytics = pollService.getAnalytics(poll.getId(), "CSE");
         assertEquals(1, analytics.totalInvited());
         assertEquals(1, analytics.totalVoted());

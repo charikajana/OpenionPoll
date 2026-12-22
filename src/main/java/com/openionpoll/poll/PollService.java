@@ -103,7 +103,10 @@ public class PollService {
         double rate = totalInvited == 0 ? 0.0 : Math.round((totalVoted * 1000.0) / totalInvited) / 10.0;
 
         Map<Long, Long> optionVotes = new HashMap<>();
-        for (var row : answerRepository.countVotesByOptionAndGroup(pollId, filterGroup)) {
+        var voteRows = (filterGroup == null)
+                ? answerRepository.countVotesByOption(pollId)
+                : answerRepository.countVotesByOptionAndGroup(pollId, filterGroup);
+        for (var row : voteRows) {
             optionVotes.put(row.getOptionId(), row.getVoteCount());
         }
 

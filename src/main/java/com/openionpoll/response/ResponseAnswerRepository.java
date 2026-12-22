@@ -16,11 +16,20 @@ public interface ResponseAnswerRepository extends JpaRepository<ResponseAnswer, 
         SELECT ra.option.id AS optionId, COUNT(DISTINCT ra.response.id) AS voteCount
         FROM ResponseAnswer ra
         JOIN ra.response pr
+        WHERE pr.poll.id = :pollId
+        GROUP BY ra.option.id
+        """)
+    List<OptionVoteCountProjection> countVotesByOption(@Param("pollId") Long pollId);
+
+    @Query("""
+        SELECT ra.option.id AS optionId, COUNT(DISTINCT ra.response.id) AS voteCount
+        FROM ResponseAnswer ra
+        JOIN ra.response pr
         JOIN pr.distribution pd
         JOIN pd.contact c
-        LEFT JOIN c.groups g
+        JOIN c.groups g
         WHERE pr.poll.id = :pollId
-          AND (:groupCode IS NULL OR UPPER(g.code) = UPPER(:groupCode))
+          AND UPPER(g.code) = UPPER(:groupCode)
         GROUP BY ra.option.id
         """)
     List<OptionVoteCountProjection> countVotesByOptionAndGroup(
