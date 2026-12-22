@@ -75,15 +75,12 @@
                             <label class="form-label">Description</label>
                             <textarea id="pollDesc" class="form-control" rows="2"></textarea>
                         </div>
-                        <div class="mb-2">
-                            <label class="form-label">Question</label>
-                            <input type="text" id="qText" class="form-control" placeholder="Which slot do you prefer?" required>
+                        <div class="d-flex justify-content-between align-items-center mt-3 mb-2">
+                            <label class="form-label fw-semibold mb-0">Questions</label>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" onclick="addQuestionBlock()">+ Add Question</button>
                         </div>
-                        <div class="mb-3">
-                            <label class="form-label">Options (comma-separated)</label>
-                            <input type="text" id="qOptions" class="form-control" placeholder="Morning, Afternoon, Evening" required>
-                        </div>
-                        <button type="submit" class="btn btn-primary w-100">Create Poll</button>
+                        <div id="questionsContainer"></div>
+                        <button type="submit" class="btn btn-primary w-100 mt-2">Create Poll</button>
                     </form>
                 </div>
             </div>
@@ -152,18 +149,46 @@
 </div>
 
 <script th:inline="javascript">
+function addQuestionBlock() {
+    const container = document.getElementById('questionsContainer');
+    const idx = container.children.length + 1;
+    const div = document.createElement('div');
+    div.className = 'border rounded p-2 mb-2 bg-light question-block';
+    div.innerHTML = `
+        <div class="d-flex justify-content-between align-items-center mb-1">
+            <small class="fw-semibold text-secondary">Question ${idx}</small>
+            ${idx > 1 ? '<button type="button" class="btn btn-sm btn-link text-danger p-0" onclick="this.closest(\'.question-block\').remove()">Remove</button>' : ''}
+        </div>
+        <input type="text" class="form-control form-control-sm mb-2 q-text" placeholder="Enter question" required>
+        <div class="row g-2">
+            <div class="col-8">
+                <input type="text" class="form-control form-control-sm q-options" placeholder="Options (comma-separated)" required>
+            </div>
+            <div class="col-4">
+                <select class="form-select form-select-sm q-type">
+                    <option value="SINGLE_CHOICE">Single Choice</option>
+                    <option value="MULTI_CHOICE">Multi Choice</option>
+                </select>
+            </div>
+        </div>
+    `;
+    container.appendChild(div);
+}
+addQuestionBlock();
+
 document.getElementById('createPollForm').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const options = document.getElementById('qOptions').value.split(',')
-        .map(s => s.trim()).filter(Boolean).map(optionText => ({ optionText }));
+    const questions = Array.from(document.querySelectorAll('.question-block')).map(block => {
+        const questionText = block.querySelector('.q-text').value;
+        const questionType = block.querySelector('.q-type').value;
+        const options = block.querySelector('.q-options').value.split(',')
+            .map(s => s.trim()).filter(Boolean).map(optionText => ({ optionText }));
+        return { questionText, questionType, options };
+    });
     const payload = {
         title: document.getElementById('pollTitle').value,
         description: document.getElementById('pollDesc').value,
-        questions: [{
-            questionText: document.getElementById('qText').value,
-            questionType: 'SINGLE_CHOICE',
-            options
-        }]
+        questions
     };
     const resp = await fetch('/api/admin/polls', {
         method: 'POST',
