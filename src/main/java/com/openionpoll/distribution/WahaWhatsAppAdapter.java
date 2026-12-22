@@ -1,9 +1,12 @@
 package com.openionpoll.distribution;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
@@ -13,6 +16,8 @@ import java.util.concurrent.atomic.AtomicReference;
 @Component
 @ConditionalOnProperty(name = "app.whatsapp.provider", havingValue = "waha", matchIfMissing = true)
 public class WahaWhatsAppAdapter implements WhatsAppGateway {
+
+    private static final Logger log = LoggerFactory.getLogger(WahaWhatsAppAdapter.class);
 
     private final RestClient restClient;
     private final String sessionName;
@@ -25,8 +30,9 @@ public class WahaWhatsAppAdapter implements WhatsAppGateway {
         if (apiKey != null && !apiKey.isBlank()) {
             this.apiKeyRef.set(apiKey.trim());
         }
+        String resolvedUrl = resolveWahaBaseUrl(baseUrl);
         this.restClient = RestClient.builder()
-                .baseUrl(baseUrl)
+                .baseUrl(resolvedUrl)
                 .requestInterceptor((request, body, execution) -> {
                     String key = apiKeyRef.get();
                     if (key != null && !key.isBlank()) {
@@ -36,6 +42,35 @@ public class WahaWhatsAppAdapter implements WhatsAppGateway {
                 })
                 .build();
         this.sessionName = sessionName;
+    }
+
+    private String resolveWahaBaseUrl(String configured) {
+        if (configured != null && !configured.contains("localhost")) {
+            return configured;
+        }
+        try {
+            var factory = new SimpleClientHttpRequestFactory();
+            factory.setConnectTimeout(1500);
+            factory.setReadTimeout(1500);
+            RestClient metaClient = RestClient.builder().requestFactory(factory).build();
+            String projectId = metaClient.get()
+                    .uri("http://metadata.google.internal/computeMetadata/v1/project/project-id")
+                    .header("Metadata-Flavor", "Google")
+                    .retrieve().body(String.class);
+            String zonePath = metaClient.get()
+                    .uri("http://metadata.google.internal/computeMetadata/v1/instance/zone")
+                    .header("Metadata-Flavor", "Google")
+                    .retrieve().body(String.class);
+            if (projectId != null && zonePath != null && zonePath.contains("/")) {
+                String zone = zonePath.substring(zonePath.lastIndexOf('/') + 1).trim();
+                String dnsUrl = "http://nginx-nexus-vm." + zone + ".c." + projectId.trim() + ".internal:3000";
+                log.info("Resolved GCE WAHA_BASE_URL: {}", dnsUrl);
+                return dnsUrl;
+            }
+        } catch (Exception ignored) {
+            // Not running on GCE; keep configured localhost URL
+        }
+        return configured;
     }
 
     @Override
