@@ -22,7 +22,7 @@ services:
     ports:
       - "3000:3000"
     environment:
-      - WHATSAPP_DEFAULT_ENGINE=WEBJS
+      - WHATSAPP_DEFAULT_ENGINE=GOWS
     volumes:
       - waha_sessions:/app/.sessions
 
