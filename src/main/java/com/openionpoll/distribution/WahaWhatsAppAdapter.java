@@ -8,6 +8,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 
 @Component
 @ConditionalOnProperty(name = "app.whatsapp.provider", havingValue = "waha", matchIfMissing = true)
@@ -15,17 +16,31 @@ public class WahaWhatsAppAdapter implements WhatsAppGateway {
 
     private final RestClient restClient;
     private final String sessionName;
+    private final AtomicReference<String> apiKeyRef = new AtomicReference<>("");
 
     public WahaWhatsAppAdapter(
             @Value("${app.whatsapp.waha-base-url}") String baseUrl,
             @Value("${app.whatsapp.waha-session}") String sessionName,
             @Value("${app.whatsapp.waha-api-key:}") String apiKey) {
-        RestClient.Builder builder = RestClient.builder().baseUrl(baseUrl);
         if (apiKey != null && !apiKey.isBlank()) {
-            builder.defaultHeader("X-Api-Key", apiKey.trim());
+            this.apiKeyRef.set(apiKey.trim());
         }
-        this.restClient = builder.build();
+        this.restClient = RestClient.builder()
+                .baseUrl(baseUrl)
+                .requestInterceptor((request, body, execution) -> {
+                    String key = apiKeyRef.get();
+                    if (key != null && !key.isBlank()) {
+                        request.getHeaders().set("X-Api-Key", key);
+                    }
+                    return execution.execute(request, body);
+                })
+                .build();
         this.sessionName = sessionName;
+    }
+
+    @Override
+    public void updateApiKey(String apiKey) {
+        this.apiKeyRef.set(apiKey != null ? apiKey.trim() : "");
     }
 
     @Override

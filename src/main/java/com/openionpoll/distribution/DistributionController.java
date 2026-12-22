@@ -21,9 +21,16 @@ public class DistributionController {
     }
 
     public record DistributeRequest(List<String> targetGroups, boolean sendToAll) {}
+    public record ApiKeyRequest(String apiKey) {}
 
     @GetMapping("/whatsapp/status")
     public WhatsAppGateway.SessionStatus getWhatsAppStatus() {
+        return whatsAppGateway.getSessionStatus();
+    }
+
+    @PostMapping("/whatsapp/api-key")
+    public WhatsAppGateway.SessionStatus updateWhatsAppApiKey(@RequestBody ApiKeyRequest req) {
+        whatsAppGateway.updateApiKey(req.apiKey());
         return whatsAppGateway.getSessionStatus();
     }
 

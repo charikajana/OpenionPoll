@@ -7,6 +7,8 @@ public interface WhatsAppGateway {
 
     void startSession();
 
+    default void updateApiKey(String apiKey) {}
+
     byte[] getQrCodePng();
 
     String sendTextMessage(String phoneE164, String message);
