@@ -48,6 +48,9 @@ pipeline {
                           -e DB_URL="\${DB_URL}" \
                           -e DB_USERNAME="\${DB_USERNAME}" \
                           -e DB_PASSWORD="\${DB_PASSWORD}" \
+                          -e WAHA_BASE_URL="\${WAHA_BASE_URL}" \
+                          -e WAHA_API_KEY="\${WAHA_API_KEY}" \
+                          -e APP_BASE_URL="\${APP_BASE_URL}" \
                           ${REGISTRY}/${IMAGE_NAME}:${deployTag}
                     """
                 }
