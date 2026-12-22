@@ -2,7 +2,6 @@ package com.openionpoll.distribution;
 
 import com.openionpoll.poll.Question;
 import com.openionpoll.poll.QuestionOption;
-import com.openionpoll.poll.QuestionType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -35,23 +34,23 @@ public class DistributionWorker {
         this.maxRetries = maxRetries;
     }
 
-    public static String formatQuestionMessage(String pollTitle, Question q, boolean includeHeader) {
+    public static String formatAllQuestionsMessage(String pollTitle, List<Question> questions) {
         StringBuilder sb = new StringBuilder();
-        if (includeHeader) {
-            sb.append("*").append(pollTitle).append("*\n\n");
+        sb.append("*").append(pollTitle).append("*\n\n");
+        for (int qi = 0; qi < questions.size(); qi++) {
+            Question q = questions.get(qi);
+            sb.append("Q").append(qi + 1).append(". ").append(q.getQuestionText()).append("\n");
+            List<QuestionOption> opts = q.getOptions();
+            for (int oi = 0; oi < opts.size(); oi++) {
+                sb.append("  ").append(oi + 1).append(". ").append(opts.get(oi).getOptionText()).append("\n");
+            }
+            sb.append("\n");
         }
-        sb.append(q.getQuestionText()).append("\n\n");
-        List<QuestionOption> opts = q.getOptions();
-        for (int i = 0; i < opts.size(); i++) {
-            sb.append(i + 1).append(". ").append(opts.get(i).getOptionText()).append("\n");
-        }
-        sb.append("\nReply with the option number");
-        if (q.getQuestionType() == QuestionType.MULTI_CHOICE) {
-            sb.append("s (e.g., 1,2)");
+        if (questions.size() == 1) {
+            sb.append("Reply with the option number (e.g., 1) to submit.");
         } else {
-            sb.append(" (e.g., 1)");
+            sb.append("Reply with one option number per question (e.g., 1,2 or Q1:1 Q2:2) to submit.");
         }
-        sb.append(" to submit your response.");
         return sb.toString();
     }
 
@@ -75,16 +74,16 @@ public class DistributionWorker {
         }
 
         try {
-            // Send the first question as a numbered WhatsApp text message (no "View votes" link)
-            Question firstQuestion = questions.get(0);
-            String msg = formatQuestionMessage(dist.getPoll().getTitle(), firstQuestion, true);
+            String msg = formatAllQuestionsMessage(dist.getPoll().getTitle(), questions);
             String msgId = whatsAppGateway.sendTextMessage(phone, msg);
 
-            PollSentQuestion psq = new PollSentQuestion();
-            psq.setDistribution(dist);
-            psq.setQuestion(firstQuestion);
-            psq.setExternalMessageId(msgId);
-            sentQuestionRepository.save(psq);
+            for (Question q : questions) {
+                PollSentQuestion psq = new PollSentQuestion();
+                psq.setDistribution(dist);
+                psq.setQuestion(q);
+                psq.setExternalMessageId(msgId);
+                sentQuestionRepository.save(psq);
+            }
 
             dist.setDeliveryStatus(DeliveryStatus.SENT);
             dist.setExternalMessageId(msgId);

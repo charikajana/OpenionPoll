@@ -198,68 +198,87 @@ public class ResponseService {
             return;
         }
 
+        List<Question> questions = poll.getQuestions();
+        if (questions.isEmpty()) {
+            return;
+        }
+
+        Map<Integer, List<QuestionOption>> parsed = parseAllQuestionReplies(questions, replyBody.trim());
+        if (parsed.size() < questions.size()) {
+            String hint = questions.size() == 1
+                    ? "Please reply with a valid option number (1 to " + questions.get(0).getOptions().size() + ")."
+                    : "Please reply with one option per question (e.g., 1,2 or Q1:1 Q2:2).";
+            try {
+                whatsAppGateway.sendTextMessage(phone, hint);
+            } catch (Exception ignored) {}
+            return;
+        }
+
         PollResponse response = responseRepository.findByDistributionId(dist.getId()).orElseGet(() -> {
             PollResponse r = new PollResponse();
             r.setPoll(poll);
             r.setDistribution(dist);
             return r;
         });
+        response.getAnswers().clear();
 
-        Set<Long> answeredQuestionIds = response.getAnswers().stream()
-                .map(a -> a.getQuestion().getId())
-                .collect(Collectors.toSet());
-
-        Optional<Question> currentOpt = poll.getQuestions().stream()
-                .filter(q -> !answeredQuestionIds.contains(q.getId()))
-                .findFirst();
-        if (currentOpt.isEmpty()) {
-            return;
-        }
-
-        Question currentQ = currentOpt.get();
-        List<QuestionOption> selected = parseOptionSelection(currentQ, replyBody.trim());
-        if (selected.isEmpty()) {
-            try {
-                whatsAppGateway.sendTextMessage(phone,
-                        "Invalid choice. Please reply with a number from 1 to " + currentQ.getOptions().size() + ".");
-            } catch (Exception ignored) {}
-            return;
-        }
-
-        for (QuestionOption opt : selected) {
-            ResponseAnswer ra = new ResponseAnswer();
-            ra.setQuestion(currentQ);
-            ra.setOption(opt);
-            response.addAnswer(ra);
-        }
-        responseRepository.save(response);
-        answeredQuestionIds.add(currentQ.getId());
-
-        Optional<Question> nextOpt = poll.getQuestions().stream()
-                .filter(q -> !answeredQuestionIds.contains(q.getId()))
-                .findFirst();
-
-        if (nextOpt.isPresent()) {
-            Question nextQ = nextOpt.get();
-            try {
-                String msgId = whatsAppGateway.sendTextMessage(phone,
-                        DistributionWorker.formatQuestionMessage(poll.getTitle(), nextQ, false));
-                PollSentQuestion psq = new PollSentQuestion();
-                psq.setDistribution(dist);
-                psq.setQuestion(nextQ);
-                psq.setExternalMessageId(msgId);
-                sentQuestionRepository.save(psq);
-            } catch (Exception ex) {
-                log.warn("Failed sending next question to {}: {}", phone, ex.getMessage());
+        for (int i = 0; i < questions.size(); i++) {
+            Question q = questions.get(i);
+            for (QuestionOption opt : parsed.get(i)) {
+                ResponseAnswer ra = new ResponseAnswer();
+                ra.setQuestion(q);
+                ra.setOption(opt);
+                response.addAnswer(ra);
             }
-        } else {
-            dist.setHasVoted(true);
-            distributionRepository.save(dist);
-            try {
-                whatsAppGateway.sendTextMessage(phone,
-                        "Thank you! Your response for *" + poll.getTitle() + "* has been submitted.");
-            } catch (Exception ignored) {}
         }
+
+        responseRepository.save(response);
+        dist.setHasVoted(true);
+        distributionRepository.save(dist);
+        try {
+            whatsAppGateway.sendTextMessage(phone,
+                    "Thank you! Your response for *" + poll.getTitle() + "* has been submitted.");
+        } catch (Exception ignored) {}
+    }
+
+    private Map<Integer, List<QuestionOption>> parseAllQuestionReplies(List<Question> questions, String reply) {
+        Map<Integer, List<QuestionOption>> mapped = new LinkedHashMap<>();
+        if (questions.size() == 1) {
+            List<QuestionOption> opts = parseOptionSelection(questions.get(0), reply);
+            if (!opts.isEmpty()) {
+                mapped.put(0, opts);
+            }
+            return mapped;
+        }
+
+        // Check explicit format like "Q1:2 Q2:1" or "1:2, 2:1"
+        String[] parts = reply.split("[,\\n;\\s]+");
+        boolean hasExplicit = Arrays.stream(parts).anyMatch(p -> p.contains(":") || p.contains("="));
+        if (hasExplicit) {
+            for (String part : parts) {
+                String[] kv = part.split("[:=]", 2);
+                if (kv.length != 2) continue;
+                String qKey = kv[0].replaceAll("[^0-9]", "");
+                if (qKey.isEmpty()) continue;
+                int qIdx = Integer.parseInt(qKey) - 1;
+                if (qIdx >= 0 && qIdx < questions.size()) {
+                    List<QuestionOption> opts = parseOptionSelection(questions.get(qIdx), kv[1]);
+                    if (!opts.isEmpty()) {
+                        mapped.put(qIdx, opts);
+                    }
+                }
+            }
+            return mapped;
+        }
+
+        // Positional format like "2,1" or "2 1"
+        for (int i = 0; i < Math.min(parts.length, questions.size()); i++) {
+            List<QuestionOption> opts = parseOptionSelection(questions.get(i), parts[i]);
+            if (!opts.isEmpty()) {
+                mapped.put(i, opts);
+            }
+        }
+        return mapped;
     }
 
     private List<QuestionOption> parseOptionSelection(Question q, String reply) {
