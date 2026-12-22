@@ -1,5 +1,6 @@
 package com.openionpoll.response;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.openionpoll.distribution.PollDistribution;
 import com.openionpoll.poll.Poll;
 import jakarta.persistence.*;
@@ -16,10 +17,12 @@ public class PollResponse {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @JsonIgnore
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "poll_id", nullable = false)
     private Poll poll;
 
+    @JsonIgnore
     @OneToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "distribution_id", nullable = false)
     private PollDistribution distribution;
