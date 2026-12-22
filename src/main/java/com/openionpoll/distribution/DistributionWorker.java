@@ -35,6 +35,26 @@ public class DistributionWorker {
         this.maxRetries = maxRetries;
     }
 
+    public static String formatQuestionMessage(String pollTitle, Question q, boolean includeHeader) {
+        StringBuilder sb = new StringBuilder();
+        if (includeHeader) {
+            sb.append("*").append(pollTitle).append("*\n\n");
+        }
+        sb.append(q.getQuestionText()).append("\n\n");
+        List<QuestionOption> opts = q.getOptions();
+        for (int i = 0; i < opts.size(); i++) {
+            sb.append(i + 1).append(". ").append(opts.get(i).getOptionText()).append("\n");
+        }
+        sb.append("\nReply with the option number");
+        if (q.getQuestionType() == QuestionType.MULTI_CHOICE) {
+            sb.append("s (e.g., 1,2)");
+        } else {
+            sb.append(" (e.g., 1)");
+        }
+        sb.append(" to submit your response.");
+        return sb.toString();
+    }
+
     @Scheduled(fixedDelayString = "${app.whatsapp.dispatch-delay-ms:4000}")
     @Transactional
     public void processNextPending() {
@@ -46,25 +66,28 @@ public class DistributionWorker {
 
         PollDistribution dist = opt.get();
         String phone = dist.getContact().getPhoneE164();
+        List<Question> questions = dist.getPoll().getQuestions();
+        if (questions.isEmpty()) {
+            dist.setDeliveryStatus(DeliveryStatus.FAILED);
+            dist.setErrorMessage("Poll has no questions");
+            distributionRepository.save(dist);
+            return;
+        }
 
         try {
-            String lastMsgId = null;
-            for (Question q : dist.getPoll().getQuestions()) {
-                List<String> optionTexts = q.getOptions().stream()
-                        .map(QuestionOption::getOptionText)
-                        .toList();
-                boolean multi = q.getQuestionType() == QuestionType.MULTI_CHOICE;
-                String msgId = whatsAppGateway.sendPollMessage(phone, q.getQuestionText(), optionTexts, multi);
-                lastMsgId = msgId;
+            // Send the first question as a numbered WhatsApp text message (no "View votes" link)
+            Question firstQuestion = questions.get(0);
+            String msg = formatQuestionMessage(dist.getPoll().getTitle(), firstQuestion, true);
+            String msgId = whatsAppGateway.sendTextMessage(phone, msg);
 
-                PollSentQuestion psq = new PollSentQuestion();
-                psq.setDistribution(dist);
-                psq.setQuestion(q);
-                psq.setExternalMessageId(msgId);
-                sentQuestionRepository.save(psq);
-            }
+            PollSentQuestion psq = new PollSentQuestion();
+            psq.setDistribution(dist);
+            psq.setQuestion(firstQuestion);
+            psq.setExternalMessageId(msgId);
+            sentQuestionRepository.save(psq);
+
             dist.setDeliveryStatus(DeliveryStatus.SENT);
-            dist.setExternalMessageId(lastMsgId);
+            dist.setExternalMessageId(msgId);
             dist.setSentAt(LocalDateTime.now());
             dist.setErrorMessage(null);
         } catch (Exception ex) {

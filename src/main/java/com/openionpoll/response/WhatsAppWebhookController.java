@@ -22,26 +22,32 @@ public class WhatsAppWebhookController {
     @PostMapping("/webhook")
     public ResponseEntity<Void> handleWebhook(@RequestBody Map<String, Object> body) {
         String event = String.valueOf(body.getOrDefault("event", ""));
-        if (!"poll.vote".equalsIgnoreCase(event)) {
-            return ResponseEntity.ok().build();
-        }
-
         Object payloadObj = body.get("payload");
         if (!(payloadObj instanceof Map<?, ?> payload)) {
             return ResponseEntity.ok().build();
         }
 
-        Object voteObj = payload.get("vote");
-        if (!(voteObj instanceof Map<?, ?> vote)) {
+        if ("message".equalsIgnoreCase(event)) {
+            boolean fromMe = Boolean.TRUE.equals(payload.get("fromMe"));
+            if (!fromMe) {
+                String from = payload.get("from") != null ? String.valueOf(payload.get("from")) : null;
+                String text = payload.get("body") != null ? String.valueOf(payload.get("body")) : null;
+                log.debug("WAHA message webhook: from={}, text={}", from, text);
+                responseService.recordWhatsAppTextReply(from, text);
+            }
             return ResponseEntity.ok().build();
         }
 
-        String pollMsgId = extractPollMessageId(vote, payload);
-        String from = vote.get("from") != null ? String.valueOf(vote.get("from")) : null;
-        List<String> selectedOptions = extractSelectedOptions(vote.get("selectedOptions"));
-
-        log.debug("WAHA poll.vote webhook: pollMsgId={}, from={}, selected={}", pollMsgId, from, selectedOptions);
-        responseService.recordWhatsAppPollVote(pollMsgId, from, selectedOptions);
+        if ("poll.vote".equalsIgnoreCase(event)) {
+            Object voteObj = payload.get("vote");
+            if (voteObj instanceof Map<?, ?> vote) {
+                String pollMsgId = extractPollMessageId(vote, payload);
+                String from = vote.get("from") != null ? String.valueOf(vote.get("from")) : null;
+                List<String> selectedOptions = extractSelectedOptions(vote.get("selectedOptions"));
+                log.debug("WAHA poll.vote webhook: pollMsgId={}, from={}, selected={}", pollMsgId, from, selectedOptions);
+                responseService.recordWhatsAppPollVote(pollMsgId, from, selectedOptions);
+            }
+        }
         return ResponseEntity.ok().build();
     }
 

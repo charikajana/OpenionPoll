@@ -143,7 +143,7 @@ public class WahaWhatsAppAdapter implements WhatsAppGateway {
         Map<String, Object> config = Map.of(
                 "webhooks", List.of(Map.of(
                         "url", webhookUrl,
-                        "events", List.of("poll.vote")
+                        "events", List.of("message", "poll.vote")
                 ))
         );
         try {

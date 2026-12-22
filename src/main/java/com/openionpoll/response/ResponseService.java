@@ -1,10 +1,13 @@
 package com.openionpoll.response;
 
 import com.openionpoll.common.ApiException;
+import com.openionpoll.distribution.DeliveryStatus;
+import com.openionpoll.distribution.DistributionWorker;
 import com.openionpoll.distribution.PollDistribution;
 import com.openionpoll.distribution.PollDistributionRepository;
 import com.openionpoll.distribution.PollSentQuestion;
 import com.openionpoll.distribution.PollSentQuestionRepository;
+import com.openionpoll.distribution.WhatsAppGateway;
 import com.openionpoll.poll.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -24,14 +27,17 @@ public class ResponseService {
     private final PollDistributionRepository distributionRepository;
     private final PollResponseRepository responseRepository;
     private final PollSentQuestionRepository sentQuestionRepository;
+    private final WhatsAppGateway whatsAppGateway;
 
     public ResponseService(
             PollDistributionRepository distributionRepository,
             PollResponseRepository responseRepository,
-            PollSentQuestionRepository sentQuestionRepository) {
+            PollSentQuestionRepository sentQuestionRepository,
+            WhatsAppGateway whatsAppGateway) {
         this.distributionRepository = distributionRepository;
         this.responseRepository = responseRepository;
         this.sentQuestionRepository = sentQuestionRepository;
+        this.whatsAppGateway = whatsAppGateway;
     }
 
     public record PublicOptionDto(Long id, String optionText) {}
@@ -172,6 +178,117 @@ public class ResponseService {
         distributionRepository.save(dist);
         log.info("Recorded WhatsApp poll.vote for pollId={}, questionId={}, contact={}",
                 poll.getId(), question.getId(), dist.getContact().getPhoneE164());
+    }
+
+    @Transactional
+    public void recordWhatsAppTextReply(String fromChatId, String replyBody) {
+        if (fromChatId == null || replyBody == null || replyBody.isBlank()) {
+            return;
+        }
+        String phone = "+" + fromChatId.replaceAll("@.*$", "").replaceAll("[^0-9]", "");
+        Optional<PollDistribution> distOpt = distributionRepository
+                .findFirstByContactPhoneE164AndDeliveryStatusAndHasVotedFalseOrderBySentAtDesc(phone, DeliveryStatus.SENT);
+        if (distOpt.isEmpty()) {
+            return;
+        }
+
+        PollDistribution dist = distOpt.get();
+        Poll poll = dist.getPoll();
+        if (poll.getStatus() != PollStatus.ACTIVE) {
+            return;
+        }
+
+        PollResponse response = responseRepository.findByDistributionId(dist.getId()).orElseGet(() -> {
+            PollResponse r = new PollResponse();
+            r.setPoll(poll);
+            r.setDistribution(dist);
+            return r;
+        });
+
+        Set<Long> answeredQuestionIds = response.getAnswers().stream()
+                .map(a -> a.getQuestion().getId())
+                .collect(Collectors.toSet());
+
+        Optional<Question> currentOpt = poll.getQuestions().stream()
+                .filter(q -> !answeredQuestionIds.contains(q.getId()))
+                .findFirst();
+        if (currentOpt.isEmpty()) {
+            return;
+        }
+
+        Question currentQ = currentOpt.get();
+        List<QuestionOption> selected = parseOptionSelection(currentQ, replyBody.trim());
+        if (selected.isEmpty()) {
+            try {
+                whatsAppGateway.sendTextMessage(phone,
+                        "Invalid choice. Please reply with a number from 1 to " + currentQ.getOptions().size() + ".");
+            } catch (Exception ignored) {}
+            return;
+        }
+
+        for (QuestionOption opt : selected) {
+            ResponseAnswer ra = new ResponseAnswer();
+            ra.setQuestion(currentQ);
+            ra.setOption(opt);
+            response.addAnswer(ra);
+        }
+        responseRepository.save(response);
+        answeredQuestionIds.add(currentQ.getId());
+
+        Optional<Question> nextOpt = poll.getQuestions().stream()
+                .filter(q -> !answeredQuestionIds.contains(q.getId()))
+                .findFirst();
+
+        if (nextOpt.isPresent()) {
+            Question nextQ = nextOpt.get();
+            try {
+                String msgId = whatsAppGateway.sendTextMessage(phone,
+                        DistributionWorker.formatQuestionMessage(poll.getTitle(), nextQ, false));
+                PollSentQuestion psq = new PollSentQuestion();
+                psq.setDistribution(dist);
+                psq.setQuestion(nextQ);
+                psq.setExternalMessageId(msgId);
+                sentQuestionRepository.save(psq);
+            } catch (Exception ex) {
+                log.warn("Failed sending next question to {}: {}", phone, ex.getMessage());
+            }
+        } else {
+            dist.setHasVoted(true);
+            distributionRepository.save(dist);
+            try {
+                whatsAppGateway.sendTextMessage(phone,
+                        "Thank you! Your response for *" + poll.getTitle() + "* has been submitted.");
+            } catch (Exception ignored) {}
+        }
+    }
+
+    private List<QuestionOption> parseOptionSelection(Question q, String reply) {
+        List<QuestionOption> opts = q.getOptions();
+        List<QuestionOption> result = new ArrayList<>();
+        String[] tokens = (q.getQuestionType() == QuestionType.MULTI_CHOICE)
+                ? reply.split("[,\\s]+")
+                : new String[]{reply};
+
+        for (String token : tokens) {
+            String t = token.trim();
+            if (t.isEmpty()) continue;
+            try {
+                int idx = Integer.parseInt(t);
+                if (idx >= 1 && idx <= opts.size()) {
+                    QuestionOption opt = opts.get(idx - 1);
+                    if (!result.contains(opt)) result.add(opt);
+                    continue;
+                }
+            } catch (NumberFormatException ignored) {}
+
+            opts.stream()
+                    .filter(o -> o.getOptionText().equalsIgnoreCase(t))
+                    .findFirst()
+                    .ifPresent(opt -> {
+                        if (!result.contains(opt)) result.add(opt);
+                    });
+        }
+        return result;
     }
 
     private void validatePollOpen(Poll poll) {

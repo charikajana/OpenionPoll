@@ -24,6 +24,9 @@ public interface PollDistributionRepository extends JpaRepository<PollDistributi
     Optional<PollDistribution> findFirstByDeliveryStatusAndRetryCountLessThanOrderByCreatedAtAsc(
             DeliveryStatus status, int maxRetries);
 
+    Optional<PollDistribution> findFirstByContactPhoneE164AndDeliveryStatusAndHasVotedFalseOrderBySentAtDesc(
+            String phoneE164, DeliveryStatus status);
+
     long countByPollId(Long pollId);
 
     long countByPollIdAndDeliveryStatus(Long pollId, DeliveryStatus status);
