@@ -102,12 +102,22 @@ public class WahaWhatsAppAdapter implements WhatsAppGateway {
 
     @Override
     public void startSession() {
-        restClient.post()
-                .uri("/api/sessions/{session}/start", sessionName)
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(Map.of("name", sessionName))
-                .retrieve()
-                .toBodilessEntity();
+        try {
+            restClient.post()
+                    .uri("/api/sessions/{session}/start", sessionName)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(Map.of("name", sessionName))
+                    .retrieve()
+                    .toBodilessEntity();
+        } catch (Exception ex) {
+            // If session does not exist yet (404), create and start it
+            restClient.post()
+                    .uri("/api/sessions")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(Map.of("name", sessionName, "start", true))
+                    .retrieve()
+                    .toBodilessEntity();
+        }
     }
 
     @Override
