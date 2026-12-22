@@ -91,6 +91,18 @@ public class WahaWhatsAppAdapter implements WhatsAppGateway {
                     .body(new ParameterizedTypeReference<>() {});
             String status = resp != null ? String.valueOf(resp.getOrDefault("status", "UNKNOWN")) : "UNKNOWN";
             boolean working = "WORKING".equalsIgnoreCase(status);
+            String phone = null;
+            String displayName = null;
+            if (resp != null && resp.get("me") instanceof Map<?, ?> me) {
+                Object idObj = me.get("id");
+                if (idObj != null) {
+                    phone = "+" + String.valueOf(idObj).replaceAll("@.*$", "").replaceAll(":.*$", "");
+                }
+                Object nameObj = me.get("pushName");
+                if (nameObj != null) {
+                    displayName = String.valueOf(nameObj);
+                }
+            }
             String msg = switch (status.toUpperCase()) {
                 case "WORKING" -> "WhatsApp linked and ready";
                 case "SCAN_QR_CODE" -> "Scan the QR code below with WhatsApp -> Linked Devices";
@@ -98,7 +110,7 @@ public class WahaWhatsAppAdapter implements WhatsAppGateway {
                 case "STOPPED" -> "Session is stopped. Click Start WhatsApp Session";
                 default -> "Session status: " + status;
             };
-            return new SessionStatus(working, status, msg);
+            return new SessionStatus(working, status, msg, phone, displayName);
         } catch (Exception ex) {
             return new SessionStatus(false, "UNREACHABLE", "WAHA service unavailable: " + ex.getMessage());
         }
