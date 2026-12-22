@@ -34,6 +34,12 @@ public class DistributionController {
         return whatsAppGateway.getSessionStatus();
     }
 
+    @GetMapping("/whatsapp/api-key")
+    public Map<String, String> getWhatsAppApiKey() {
+        String key = whatsAppGateway.getApiKey();
+        return Map.of("apiKey", key != null ? key : "");
+    }
+
     @PostMapping("/whatsapp/start")
     public WhatsAppGateway.SessionStatus startWhatsAppSession() {
         try {

@@ -105,6 +105,11 @@ public class WahaWhatsAppAdapter implements WhatsAppGateway {
     }
 
     @Override
+    public String getApiKey() {
+        return this.apiKeyRef.get();
+    }
+
+    @Override
     public SessionStatus getSessionStatus() {
         try {
             Map<String, Object> resp = restClient.get()

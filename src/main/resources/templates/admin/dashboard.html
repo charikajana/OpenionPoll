@@ -31,7 +31,11 @@
                 <strong th:if="${waStatus.displayName}" th:text="${waStatus.displayName}">Admin</strong>
                 <span class="text-muted ms-1" th:if="${waStatus.phoneNumber}" th:text="${'(' + waStatus.phoneNumber + ')'}"></span>
             </div>
-            <div class="text-muted small ms-auto" th:text="${waStatus.message}">WhatsApp linked and ready</div>
+            <div class="d-flex align-items-center gap-2 ms-auto">
+                <code id="connectedWahaKey" class="d-none bg-light px-2 py-1 rounded border"></code>
+                <button type="button" class="btn btn-sm btn-outline-secondary" onclick="revealStoredKey('connectedWahaKey')">Get WAHA Key</button>
+                <span class="text-muted small" th:text="${waStatus.message}">WhatsApp linked and ready</span>
+            </div>
         </div>
     </div>
 
@@ -48,9 +52,10 @@
             <div class="flex-grow-1">
                 <p class="mb-1"><strong>Status:</strong> <span th:text="${waStatus.status}">SCAN_QR_CODE</span></p>
                 <p class="text-muted small mb-2" th:text="${waStatus.message}">Scan the QR code with WhatsApp -> Linked Devices</p>
-                <div class="input-group input-group-sm" style="max-width: 420px;">
+                <div class="input-group input-group-sm" style="max-width: 520px;">
                     <input type="password" id="wahaApiKeyInput" class="form-control" placeholder="Paste WAHA API Key (no restart needed)">
                     <button type="button" class="btn btn-outline-dark" onclick="saveWahaKey()">Save Key</button>
+                    <button type="button" class="btn btn-outline-secondary" onclick="revealStoredKey()">Get Key</button>
                 </div>
             </div>
             <div th:if="${waStatus.status == 'SCAN_QR_CODE'}" class="ms-auto">
@@ -229,6 +234,22 @@ async function saveWahaKey() {
         body: JSON.stringify({ apiKey })
     });
     location.reload();
+}
+
+async function revealStoredKey(targetSpanId) {
+    const resp = await fetch('/api/admin/whatsapp/api-key');
+    if (!resp.ok) return;
+    const data = await resp.json();
+    const key = data.apiKey || '(not set)';
+    if (targetSpanId) {
+        const el = document.getElementById(targetSpanId);
+        el.textContent = key;
+        el.classList.remove('d-none');
+    } else {
+        const input = document.getElementById('wahaApiKeyInput');
+        input.type = 'text';
+        input.value = key;
+    }
 }
 
 // Auto-poll every 3s while waiting for QR scan or startup
