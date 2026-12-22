@@ -3,7 +3,11 @@ package com.openionpoll.response;
 import com.openionpoll.common.ApiException;
 import com.openionpoll.distribution.PollDistribution;
 import com.openionpoll.distribution.PollDistributionRepository;
+import com.openionpoll.distribution.PollSentQuestion;
+import com.openionpoll.distribution.PollSentQuestionRepository;
 import com.openionpoll.poll.*;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,14 +19,19 @@ import java.util.stream.Collectors;
 @Service
 public class ResponseService {
 
+    private static final Logger log = LoggerFactory.getLogger(ResponseService.class);
+
     private final PollDistributionRepository distributionRepository;
     private final PollResponseRepository responseRepository;
+    private final PollSentQuestionRepository sentQuestionRepository;
 
     public ResponseService(
             PollDistributionRepository distributionRepository,
-            PollResponseRepository responseRepository) {
+            PollResponseRepository responseRepository,
+            PollSentQuestionRepository sentQuestionRepository) {
         this.distributionRepository = distributionRepository;
         this.responseRepository = responseRepository;
+        this.sentQuestionRepository = sentQuestionRepository;
     }
 
     public record PublicOptionDto(Long id, String optionText) {}
@@ -112,6 +121,57 @@ public class ResponseService {
         responseRepository.save(response);
         dist.setHasVoted(true);
         distributionRepository.save(dist);
+    }
+
+    @Transactional
+    public void recordWhatsAppPollVote(String pollMessageId, String voterChatId, List<String> selectedOptions) {
+        if (pollMessageId == null || selectedOptions == null || selectedOptions.isEmpty()) {
+            return;
+        }
+        Optional<PollSentQuestion> sentOpt = sentQuestionRepository.findByExternalMessageId(pollMessageId);
+        if (sentOpt.isEmpty()) {
+            log.warn("Received poll.vote for unknown pollMessageId={} from={}", pollMessageId, voterChatId);
+            return;
+        }
+
+        PollSentQuestion sent = sentOpt.get();
+        PollDistribution dist = sent.getDistribution();
+        Poll poll = dist.getPoll();
+        Question question = sent.getQuestion();
+
+        if (poll.getStatus() != PollStatus.ACTIVE) {
+            return;
+        }
+
+        PollResponse response = responseRepository.findByDistributionId(dist.getId()).orElseGet(() -> {
+            PollResponse r = new PollResponse();
+            r.setPoll(poll);
+            r.setDistribution(dist);
+            return r;
+        });
+
+        // Replace previous answers for this specific question if user updated their WhatsApp poll vote
+        response.getAnswers().removeIf(a -> a.getQuestion().getId().equals(question.getId()));
+
+        Map<String, QuestionOption> byText = question.getOptions().stream()
+                .collect(Collectors.toMap(o -> o.getOptionText().trim().toLowerCase(), o -> o, (a, b) -> a));
+
+        for (String optText : selectedOptions) {
+            if (optText == null) continue;
+            QuestionOption matched = byText.get(optText.trim().toLowerCase());
+            if (matched != null) {
+                ResponseAnswer ra = new ResponseAnswer();
+                ra.setQuestion(question);
+                ra.setOption(matched);
+                response.addAnswer(ra);
+            }
+        }
+
+        responseRepository.save(response);
+        dist.setHasVoted(true);
+        distributionRepository.save(dist);
+        log.info("Recorded WhatsApp poll.vote for pollId={}, questionId={}, contact={}",
+                poll.getId(), question.getId(), dist.getContact().getPhoneE164());
     }
 
     private void validatePollOpen(Poll poll) {

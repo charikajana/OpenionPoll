@@ -10,6 +10,7 @@ import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -21,16 +22,20 @@ public class WahaWhatsAppAdapter implements WhatsAppGateway {
 
     private final RestClient restClient;
     private final String sessionName;
+    private final String webhookUrl;
     private final AtomicReference<String> apiKeyRef = new AtomicReference<>("");
 
     public WahaWhatsAppAdapter(
             @Value("${app.whatsapp.waha-base-url}") String baseUrl,
             @Value("${app.whatsapp.waha-session}") String sessionName,
-            @Value("${app.whatsapp.waha-api-key:}") String apiKey) {
+            @Value("${app.whatsapp.waha-api-key:}") String apiKey,
+            @Value("${app.base-url:http://localhost:8080}") String appBaseUrl,
+            @Value("${server.port:8080}") String serverPort) {
         if (apiKey != null && !apiKey.isBlank()) {
             this.apiKeyRef.set(apiKey.trim());
         }
         String resolvedUrl = resolveWahaBaseUrl(baseUrl);
+        this.webhookUrl = resolveWebhookUrl(appBaseUrl, serverPort);
         var wahaFactory = new SimpleClientHttpRequestFactory();
         wahaFactory.setConnectTimeout(5000);
         wahaFactory.setReadTimeout(15000);
@@ -77,6 +82,23 @@ public class WahaWhatsAppAdapter implements WhatsAppGateway {
         return configured;
     }
 
+    private String resolveWebhookUrl(String appBaseUrl, String port) {
+        try {
+            var factory = new SimpleClientHttpRequestFactory();
+            factory.setConnectTimeout(1500);
+            factory.setReadTimeout(1500);
+            String internalIp = RestClient.builder().requestFactory(factory).build()
+                    .get()
+                    .uri("http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/0/ip")
+                    .header("Metadata-Flavor", "Google")
+                    .retrieve().body(String.class);
+            if (internalIp != null && !internalIp.isBlank()) {
+                return "http://" + internalIp.trim() + ":" + port + "/api/public/whatsapp/webhook";
+            }
+        } catch (Exception ignored) {}
+        return appBaseUrl.replaceAll("/+$", "") + "/api/public/whatsapp/webhook";
+    }
+
     @Override
     public void updateApiKey(String apiKey) {
         this.apiKeyRef.set(apiKey != null ? apiKey.trim() : "");
@@ -118,19 +140,24 @@ public class WahaWhatsAppAdapter implements WhatsAppGateway {
 
     @Override
     public void startSession() {
+        Map<String, Object> config = Map.of(
+                "webhooks", List.of(Map.of(
+                        "url", webhookUrl,
+                        "events", List.of("poll.vote")
+                ))
+        );
         try {
             restClient.post()
                     .uri("/api/sessions/{session}/start", sessionName)
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(Map.of("name", sessionName))
+                    .body(Map.of("name", sessionName, "config", config))
                     .retrieve()
                     .toBodilessEntity();
         } catch (Exception ex) {
-            // If session does not exist yet (404), create and start it
             restClient.post()
                     .uri("/api/sessions")
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(Map.of("name", sessionName, "start", true))
+                    .body(Map.of("name", sessionName, "start", true, "config", config))
                     .retrieve()
                     .toBodilessEntity();
         }
@@ -164,5 +191,36 @@ public class WahaWhatsAppAdapter implements WhatsAppGateway {
                 .body(new ParameterizedTypeReference<>() {});
 
         return resp != null && resp.containsKey("id") ? String.valueOf(resp.get("id")) : "waha-sent";
+    }
+
+    @Override
+    public String sendPollMessage(String phoneE164, String questionText, List<String> options, boolean multipleAnswers) {
+        String digits = phoneE164.replaceAll("[^0-9]", "");
+        String chatId = digits + "@c.us";
+
+        Map<String, Object> payload = Map.of(
+                "session", sessionName,
+                "chatId", chatId,
+                "poll", Map.of(
+                        "name", questionText,
+                        "options", options,
+                        "multipleAnswers", multipleAnswers
+                )
+        );
+
+        Map<String, Object> resp = restClient.post()
+                .uri("/api/sendPoll")
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(payload)
+                .retrieve()
+                .body(new ParameterizedTypeReference<>() {});
+
+        if (resp != null && resp.containsKey("id")) {
+            return String.valueOf(resp.get("id"));
+        }
+        if (resp != null && resp.get("key") instanceof Map<?, ?> keyMap && keyMap.containsKey("id")) {
+            return String.valueOf(keyMap.get("id"));
+        }
+        return "waha-poll-sent";
     }
 }

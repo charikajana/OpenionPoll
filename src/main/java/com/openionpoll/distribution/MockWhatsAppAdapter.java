@@ -33,4 +33,10 @@ public class MockWhatsAppAdapter implements WhatsAppGateway {
         log.info("[MOCK WHATSAPP] To: {} | Message: {}", phoneE164, message);
         return "mock-" + UUID.randomUUID();
     }
+
+    @Override
+    public String sendPollMessage(String phoneE164, String questionText, java.util.List<String> options, boolean multipleAnswers) {
+        log.info("[MOCK WHATSAPP POLL] To: {} | Q: {} | Options: {}", phoneE164, questionText, options);
+        return "mock-poll-" + UUID.randomUUID();
+    }
 }
