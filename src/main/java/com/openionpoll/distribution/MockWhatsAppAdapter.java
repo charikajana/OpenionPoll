@@ -19,6 +19,16 @@ public class MockWhatsAppAdapter implements WhatsAppGateway {
     }
 
     @Override
+    public void startSession() {
+        // No-op for mock
+    }
+
+    @Override
+    public byte[] getQrCodePng() {
+        return new byte[0];
+    }
+
+    @Override
     public String sendTextMessage(String phoneE164, String message) {
         log.info("[MOCK WHATSAPP] To: {} | Message: {}", phoneE164, message);
         return "mock-" + UUID.randomUUID();

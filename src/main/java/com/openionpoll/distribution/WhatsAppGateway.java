@@ -5,5 +5,9 @@ public interface WhatsAppGateway {
 
     SessionStatus getSessionStatus();
 
+    void startSession();
+
+    byte[] getQrCodePng();
+
     String sendTextMessage(String phoneE164, String message);
 }

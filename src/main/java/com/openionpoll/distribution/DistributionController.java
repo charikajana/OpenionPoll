@@ -1,6 +1,8 @@
 package com.openionpoll.distribution;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -23,6 +25,29 @@ public class DistributionController {
     @GetMapping("/whatsapp/status")
     public WhatsAppGateway.SessionStatus getWhatsAppStatus() {
         return whatsAppGateway.getSessionStatus();
+    }
+
+    @PostMapping("/whatsapp/start")
+    public WhatsAppGateway.SessionStatus startWhatsAppSession() {
+        try {
+            whatsAppGateway.startSession();
+        } catch (Exception ignored) {
+            // Status check below will report the exact state
+        }
+        return whatsAppGateway.getSessionStatus();
+    }
+
+    @GetMapping(value = "/whatsapp/qr", produces = MediaType.IMAGE_PNG_VALUE)
+    public ResponseEntity<byte[]> getWhatsAppQr() {
+        try {
+            byte[] png = whatsAppGateway.getQrCodePng();
+            if (png == null || png.length == 0) {
+                return ResponseEntity.noContent().build();
+            }
+            return ResponseEntity.ok().contentType(MediaType.IMAGE_PNG).body(png);
+        } catch (Exception ex) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
+        }
     }
 
     @PostMapping("/polls/{pollId}/distribute")

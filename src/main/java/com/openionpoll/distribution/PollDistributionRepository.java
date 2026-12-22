@@ -18,7 +18,8 @@ public interface PollDistributionRepository extends JpaRepository<PollDistributi
 
     boolean existsByPollIdAndContactId(Long pollId, Long contactId);
 
-    List<PollDistribution> findByPollIdOrderByCreatedAtDesc(Long pollId);
+    @Query("SELECT pd FROM PollDistribution pd JOIN FETCH pd.contact WHERE pd.poll.id = :pollId ORDER BY pd.createdAt DESC")
+    List<PollDistribution> findByPollIdOrderByCreatedAtDesc(@Param("pollId") Long pollId);
 
     Optional<PollDistribution> findFirstByDeliveryStatusAndRetryCountLessThanOrderByCreatedAtAsc(
             DeliveryStatus status, int maxRetries);

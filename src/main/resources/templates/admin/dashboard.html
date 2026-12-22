@@ -19,6 +19,27 @@
 </nav>
 
 <div class="container py-4">
+    <!-- Link Admin WhatsApp Card (shown when not connected) -->
+    <div class="card border-warning shadow-sm mb-4" th:if="${!waStatus.connected}">
+        <div class="card-header bg-warning text-dark fw-semibold d-flex justify-content-between align-items-center">
+            <span>Link Admin WhatsApp Account</span>
+            <div class="d-flex gap-2">
+                <button type="button" class="btn btn-sm btn-dark" onclick="startAndLoadQr()">Start / Refresh QR</button>
+                <button type="button" class="btn btn-sm btn-outline-dark" onclick="location.reload()">Check Status</button>
+            </div>
+        </div>
+        <div class="card-body d-flex flex-wrap align-items-center gap-4">
+            <div>
+                <p class="mb-1"><strong>Status:</strong> <span th:text="${waStatus.status}">SCAN_QR_CODE</span></p>
+                <p class="text-muted small mb-0" th:text="${waStatus.message}">Scan the QR code with WhatsApp -> Linked Devices</p>
+            </div>
+            <div th:if="${waStatus.status == 'SCAN_QR_CODE'}" class="ms-auto">
+                <img id="waQrImg" src="/api/admin/whatsapp/qr" alt="WhatsApp QR Code"
+                     style="width: 180px; height: 180px; border: 1px solid #dee2e6; border-radius: 6px;">
+            </div>
+        </div>
+    </div>
+
     <div class="row g-4">
         <!-- Create Poll -->
         <div class="col-lg-5">
@@ -149,6 +170,11 @@ document.getElementById('addContactForm').addEventListener('submit', async (e) =
     if (resp.ok) location.reload();
     else alert('Failed to save contact');
 });
+
+async function startAndLoadQr() {
+    await fetch('/api/admin/whatsapp/start', { method: 'POST' });
+    setTimeout(() => location.reload(), 1500);
+}
 </script>
 </body>
 </html>

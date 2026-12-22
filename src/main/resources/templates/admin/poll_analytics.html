@@ -75,7 +75,7 @@
     </div>
 
     <!-- Group Participation Table -->
-    <div class="card shadow-sm">
+    <div class="card shadow-sm mb-4">
         <div class="card-header fw-semibold">Department Participation</div>
         <div class="table-responsive">
             <table class="table table-sm mb-0">
@@ -85,6 +85,43 @@
                         <td th:text="${gb.groupCode}">CSE</td>
                         <td th:text="${gb.invited}">0</td>
                         <td th:text="${gb.voted}">0</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Delivery Status Table -->
+    <div class="card shadow-sm">
+        <div class="card-header fw-semibold">WhatsApp Delivery Status &amp; Direct Vote Links</div>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Student</th>
+                        <th>Phone</th>
+                        <th>Delivery</th>
+                        <th>Voted</th>
+                        <th>Details / Vote Link</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr th:each="d : ${distributions}">
+                        <td th:text="${d.contact.fullName}">Student</td>
+                        <td th:text="${d.contact.phoneE164}">+91...</td>
+                        <td>
+                            <span class="badge"
+                                  th:classappend="${d.deliveryStatus.name() == 'SENT' ? 'bg-success' : (d.deliveryStatus.name() == 'FAILED' ? 'bg-danger' : 'bg-secondary')}"
+                                  th:text="${d.deliveryStatus}">PENDING</span>
+                        </td>
+                        <td th:text="${d.hasVoted ? 'Yes' : 'No'}">No</td>
+                        <td class="small">
+                            <span class="text-danger d-block" th:if="${d.errorMessage}" th:text="${d.errorMessage}"></span>
+                            <a th:href="@{'/vote'(token=${d.token})}" target="_blank" th:text="'/vote?token=' + ${d.token}">link</a>
+                        </td>
+                    </tr>
+                    <tr th:if="${distributions.isEmpty()}">
+                        <td colspan="5" class="text-center text-muted py-3">No recipients queued yet.</td>
                     </tr>
                 </tbody>
             </table>

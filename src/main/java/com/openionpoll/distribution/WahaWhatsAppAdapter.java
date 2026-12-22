@@ -32,10 +32,36 @@ public class WahaWhatsAppAdapter implements WhatsAppGateway {
                     .body(new ParameterizedTypeReference<>() {});
             String status = resp != null ? String.valueOf(resp.getOrDefault("status", "UNKNOWN")) : "UNKNOWN";
             boolean working = "WORKING".equalsIgnoreCase(status);
-            return new SessionStatus(working, status, working ? "WhatsApp linked and ready" : "Scan QR in WAHA UI (:3000)");
+            String msg = switch (status.toUpperCase()) {
+                case "WORKING" -> "WhatsApp linked and ready";
+                case "SCAN_QR_CODE" -> "Scan the QR code below with WhatsApp -> Linked Devices";
+                case "STARTING" -> "WhatsApp session is starting, refresh in a few seconds";
+                case "STOPPED" -> "Session is stopped. Click Start WhatsApp Session";
+                default -> "Session status: " + status;
+            };
+            return new SessionStatus(working, status, msg);
         } catch (Exception ex) {
             return new SessionStatus(false, "UNREACHABLE", "WAHA service unavailable: " + ex.getMessage());
         }
+    }
+
+    @Override
+    public void startSession() {
+        restClient.post()
+                .uri("/api/sessions/{session}/start", sessionName)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("name", sessionName))
+                .retrieve()
+                .toBodilessEntity();
+    }
+
+    @Override
+    public byte[] getQrCodePng() {
+        return restClient.get()
+                .uri("/api/{session}/auth/qr?format=image", sessionName)
+                .accept(MediaType.IMAGE_PNG)
+                .retrieve()
+                .body(byte[].class);
     }
 
     @Override
