@@ -115,6 +115,18 @@
                         </div>
                         <button type="submit" class="btn btn-outline-primary w-100">Save Contact</button>
                     </form>
+                    <hr class="my-3">
+                    <form id="bulkImportForm">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <label class="form-label small fw-semibold mb-0">Bulk Upload (Excel / CSV)</label>
+                            <a href="/api/admin/contacts/sample-csv" class="small">Sample CSV</a>
+                        </div>
+                        <div class="input-group input-group-sm">
+                            <input type="file" id="contactsFile" class="form-control" accept=".csv,.xlsx,.xls" required>
+                            <button type="submit" class="btn btn-dark">Upload</button>
+                        </div>
+                        <div id="bulkImportResult" class="small mt-1"></div>
+                    </form>
                 </div>
             </div>
         </div>
@@ -228,6 +240,25 @@ document.getElementById('addContactForm').addEventListener('submit', async (e) =
     });
     if (resp.ok) location.reload();
     else alert('Failed to save contact');
+});
+
+document.getElementById('bulkImportForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fileInput = document.getElementById('contactsFile');
+    if (!fileInput.files.length) return;
+    const formData = new FormData();
+    formData.append('file', fileInput.files[0]);
+    const resp = await fetch('/api/admin/contacts/import', { method: 'POST', body: formData });
+    const data = await resp.json();
+    const box = document.getElementById('bulkImportResult');
+    if (resp.ok) {
+        box.className = 'small mt-1 text-success';
+        box.textContent = `Imported ${data.importedCount} contacts!`;
+        setTimeout(() => location.reload(), 1000);
+    } else {
+        box.className = 'small mt-1 text-danger';
+        box.textContent = data.error || 'Import failed';
+    }
 });
 
 async function deletePoll(pollId) {

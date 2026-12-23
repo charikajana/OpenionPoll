@@ -1,6 +1,7 @@
 package com.openionpoll.audience;
 
 import com.openionpoll.common.ApiException;
+import org.apache.poi.ss.usermodel.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -61,6 +62,51 @@ public class AudienceService {
         }
         contact.setGroups(groups);
         return contactRepository.save(contact);
+    }
+
+    @Transactional
+    public int importContactsFile(MultipartFile file) {
+        String filename = file.getOriginalFilename() != null ? file.getOriginalFilename().toLowerCase() : "";
+        if (filename.endsWith(".xlsx") || filename.endsWith(".xls")) {
+            return importExcel(file);
+        }
+        return importCsv(file);
+    }
+
+    @Transactional
+    public int importExcel(MultipartFile file) {
+        int count = 0;
+        DataFormatter formatter = new DataFormatter();
+        try (Workbook workbook = WorkbookFactory.create(file.getInputStream())) {
+            Sheet sheet = workbook.getSheetAt(0);
+            boolean first = true;
+            for (Row row : sheet) {
+                String name = getCell(formatter, row.getCell(0));
+                String phone = getCell(formatter, row.getCell(1));
+                if (name.isBlank() && phone.isBlank()) continue;
+                if (first && (phone.toLowerCase().contains("phone") || name.toLowerCase().contains("name"))) {
+                    first = false;
+                    continue;
+                }
+                first = false;
+                if (name.isBlank() || phone.isBlank()) continue;
+                String roll = getCell(formatter, row.getCell(2));
+                String groupCell = getCell(formatter, row.getCell(3));
+                List<String> groups = groupCell.isBlank() ? List.of()
+                        : Arrays.stream(groupCell.split("[|,]")).map(String::trim).filter(s -> !s.isEmpty()).toList();
+                createOrUpdateContact(name, phone, roll, groups);
+                count++;
+            }
+        } catch (ApiException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Failed to parse Excel file: " + e.getMessage());
+        }
+        return count;
+    }
+
+    private String getCell(DataFormatter formatter, Cell cell) {
+        return cell == null ? "" : formatter.formatCellValue(cell).trim();
     }
 
     @Transactional

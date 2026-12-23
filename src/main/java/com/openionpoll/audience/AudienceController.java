@@ -50,7 +50,17 @@ public class AudienceController {
 
     @PostMapping("/contacts/import")
     public Map<String, Object> importContacts(@RequestParam("file") MultipartFile file) {
-        int imported = audienceService.importCsv(file);
+        int imported = audienceService.importContactsFile(file);
         return Map.of("importedCount", imported);
+    }
+
+    @GetMapping(value = "/contacts/sample-csv", produces = "text/csv")
+    public org.springframework.http.ResponseEntity<String> sampleCsv() {
+        String csv = "Full Name,Phone,Roll Number,Group\n"
+                + "Rahul Sharma,+919876543210,21CS001,CSE\n"
+                + "Priya Nair,+919876543211,21EC002,ECE\n";
+        return org.springframework.http.ResponseEntity.ok()
+                .header("Content-Disposition", "attachment; filename=students_sample.csv")
+                .body(csv);
     }
 }
