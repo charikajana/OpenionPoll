@@ -70,7 +70,7 @@
                 <ul class="list-group list-group-flush mt-3">
                     <li class="list-group-item d-flex justify-content-between" th:each="o : ${q.options}">
                         <span th:text="${o.optionText}">Option</span>
-                        <span><strong th:id="'optCount_' + ${o.id}" th:text="${o.voteCount}">0</strong> (<span th:id="'optPct_' + ${o.id}" th:text="${o.percentage}">0</span>%)</span>
+                        <span><strong th:id="'optCount_' + ${o.optionId}" th:text="${o.voteCount}">0</strong> (<span th:id="'optPct_' + ${o.optionId}" th:text="${o.percentage}">0</span>%)</span>
                     </li>
                 </ul>
             </div>
