@@ -21,35 +21,65 @@ public class DistributionWorker {
     private final PollDistributionRepository distributionRepository;
     private final PollSentQuestionRepository sentQuestionRepository;
     private final WhatsAppGateway whatsAppGateway;
+    private final String baseUrl;
     private final int maxRetries;
 
     public DistributionWorker(
             PollDistributionRepository distributionRepository,
             PollSentQuestionRepository sentQuestionRepository,
             WhatsAppGateway whatsAppGateway,
+            @Value("${app.base-url}") String baseUrl,
+            @Value("${server.port:8080}") String serverPort,
             @Value("${app.whatsapp.max-retries:3}") int maxRetries) {
         this.distributionRepository = distributionRepository;
         this.sentQuestionRepository = sentQuestionRepository;
         this.whatsAppGateway = whatsAppGateway;
+        this.baseUrl = resolveBaseUrl(baseUrl, serverPort);
         this.maxRetries = maxRetries;
     }
 
-    public static String formatAllQuestionsMessage(String pollTitle, List<Question> questions) {
+    private String resolveBaseUrl(String configured, String port) {
+        if (configured != null && !configured.contains("localhost")) {
+            return configured.replaceAll("/+$", "");
+        }
+        try {
+            var factory = new org.springframework.http.client.SimpleClientHttpRequestFactory();
+            factory.setConnectTimeout(1500);
+            factory.setReadTimeout(1500);
+            String ip = org.springframework.web.client.RestClient.builder().requestFactory(factory).build()
+                    .get()
+                    .uri("http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/0/access-configs/0/external-ip")
+                    .header("Metadata-Flavor", "Google")
+                    .retrieve()
+                    .body(String.class);
+            if (ip != null && !ip.isBlank()) {
+                return "http://" + ip.trim() + ":" + port;
+            }
+        } catch (Exception ignored) {}
+        return configured != null ? configured.replaceAll("/+$", "") : "http://localhost:8080";
+    }
+
+    private static final String[] SMILEYS = {"😄", "🙂", "😐", "🙁", "😞"};
+
+    public static String formatAllQuestionsMessage(String pollTitle, List<Question> questions, String voteUrl) {
         StringBuilder sb = new StringBuilder();
         sb.append("*").append(pollTitle).append("*\n\n");
         for (int qi = 0; qi < questions.size(); qi++) {
             Question q = questions.get(qi);
             sb.append("Q").append(qi + 1).append(". ").append(q.getQuestionText()).append("\n");
             List<QuestionOption> opts = q.getOptions();
+            boolean useSmileys = opts.size() == 5;
             for (int oi = 0; oi < opts.size(); oi++) {
-                sb.append("  ").append(oi + 1).append(". ").append(opts.get(oi).getOptionText()).append("\n");
+                String prefix = useSmileys ? SMILEYS[oi] + " " : "";
+                sb.append("  ").append(oi + 1).append(". ").append(prefix).append(opts.get(oi).getOptionText()).append("\n");
             }
             sb.append("\n");
         }
+        sb.append("Tap here to rate with smileys:\n").append(voteUrl).append("\n\n");
         if (questions.size() == 1) {
-            sb.append("Reply with the option number (e.g., 1) to submit.");
+            sb.append("Or reply with the option number (e.g., 1) to submit.");
         } else {
-            sb.append("Reply with one option number per question (e.g., 1,2 or Q1:1 Q2:2) to submit.");
+            sb.append("Or reply with one option number per question (e.g., 1,2) to submit.");
         }
         return sb.toString();
     }
@@ -74,7 +104,8 @@ public class DistributionWorker {
         }
 
         try {
-            String msg = formatAllQuestionsMessage(dist.getPoll().getTitle(), questions);
+            String voteUrl = baseUrl + "/vote?token=" + dist.getToken();
+            String msg = formatAllQuestionsMessage(dist.getPoll().getTitle(), questions, voteUrl);
             String msgId = whatsAppGateway.sendTextMessage(phone, msg);
 
             for (Question q : questions) {
