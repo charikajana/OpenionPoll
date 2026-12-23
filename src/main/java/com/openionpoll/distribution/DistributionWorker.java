@@ -104,11 +104,15 @@ public class DistributionWorker {
         }
 
         try {
-            String voteUrl = baseUrl + "/vote?token=" + dist.getToken();
-            String msg = formatAllQuestionsMessage(dist.getPoll().getTitle(), questions, voteUrl);
-            String msgId = whatsAppGateway.sendTextMessage(phone, msg);
-
+            String lastMsgId = null;
             for (Question q : questions) {
+                List<String> optionTexts = q.getOptions().stream()
+                        .map(QuestionOption::getOptionText)
+                        .toList();
+                boolean multi = q.getQuestionType() == com.openionpoll.poll.QuestionType.MULTI_CHOICE;
+                String msgId = whatsAppGateway.sendPollMessage(phone, q.getQuestionText(), optionTexts, multi);
+                lastMsgId = msgId;
+
                 PollSentQuestion psq = new PollSentQuestion();
                 psq.setDistribution(dist);
                 psq.setQuestion(q);
@@ -117,7 +121,7 @@ public class DistributionWorker {
             }
 
             dist.setDeliveryStatus(DeliveryStatus.SENT);
-            dist.setExternalMessageId(msgId);
+            dist.setExternalMessageId(lastMsgId);
             dist.setSentAt(LocalDateTime.now());
             dist.setErrorMessage(null);
         } catch (Exception ex) {
