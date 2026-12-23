@@ -133,7 +133,10 @@
                                 <h6 class="mb-0" th:text="${p.title}">Poll Title</h6>
                                 <small class="text-muted" th:text="${p.status}"></small>
                             </div>
-                            <a th:href="@{'/admin/polls/' + ${p.id}}" class="btn btn-sm btn-success">View Dashboard</a>
+                            <div class="d-flex gap-2">
+                                <a th:href="@{'/admin/polls/' + ${p.id}}" class="btn btn-sm btn-success">View Dashboard</a>
+                                <button type="button" class="btn btn-sm btn-outline-danger" th:onclick="'deletePoll(' + ${p.id} + ')'">Delete</button>
+                            </div>
                         </div>
                         <form th:action="@{'/admin/polls/' + ${p.id} + '/distribute-web'}" method="post" class="d-flex flex-wrap gap-2 align-items-center">
                             <div class="form-check form-check-inline" th:each="g : ${groups}">
@@ -226,6 +229,13 @@ document.getElementById('addContactForm').addEventListener('submit', async (e) =
     if (resp.ok) location.reload();
     else alert('Failed to save contact');
 });
+
+async function deletePoll(pollId) {
+    if (!confirm('Delete this poll and all its responses?')) return;
+    const resp = await fetch('/api/admin/polls/' + pollId, { method: 'DELETE' });
+    if (resp.ok) location.reload();
+    else alert('Failed to delete poll');
+}
 
 async function startAndLoadQr() {
     await fetch('/api/admin/whatsapp/start', { method: 'POST' });

@@ -89,6 +89,14 @@ public class PollService {
         return pollRepository.save(poll);
     }
 
+    @Transactional
+    public void deletePoll(Long pollId) {
+        if (!pollRepository.existsById(pollId)) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "Poll not found: " + pollId);
+        }
+        pollRepository.deleteById(pollId);
+    }
+
     @Transactional(readOnly = true)
     public PollAnalytics getAnalytics(Long pollId, String groupCode) {
         Poll poll = getPoll(pollId);

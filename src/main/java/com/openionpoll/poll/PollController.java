@@ -52,6 +52,12 @@ public class PollController {
         return pollService.updateStatus(pollId, req.status());
     }
 
+    @DeleteMapping("/{pollId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deletePoll(@PathVariable Long pollId) {
+        pollService.deletePoll(pollId);
+    }
+
     @GetMapping("/{pollId}/analytics")
     public PollService.PollAnalytics getAnalytics(
             @PathVariable Long pollId,
