@@ -5,6 +5,36 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Opinion Poll</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        .smiley-bar {
+            display: flex;
+            border: 3px solid #111;
+            border-radius: 999px;
+            overflow: hidden;
+            user-select: none;
+        }
+        .smiley-item {
+            flex: 1;
+            text-align: center;
+            padding: 12px 4px;
+            cursor: pointer;
+            border-right: 2px solid #fff;
+            transition: transform 0.12s ease, filter 0.12s ease;
+            position: relative;
+        }
+        .smiley-item:last-child { border-right: none; }
+        .smiley-item:hover { filter: brightness(1.06); transform: scale(1.02); }
+        .smiley-item.selected {
+            box-shadow: inset 0 0 0 4px #111;
+        }
+        .smiley-0 { background: #00a651; color: #fff; }
+        .smiley-1 { background: #8dc63f; color: #fff; }
+        .smiley-2 { background: #ffde17; color: #222; }
+        .smiley-3 { background: #f7941d; color: #fff; }
+        .smiley-4 { background: #ed1c24; color: #fff; }
+        .smiley-face { font-size: 2rem; line-height: 1.1; display: block; }
+        .smiley-label { font-size: 0.72rem; font-weight: 600; display: block; margin-top: 4px; }
+    </style>
 </head>
 <body class="bg-light">
 <div class="container py-4" style="max-width: 640px;">
@@ -28,36 +58,80 @@
             <div class="card shadow-sm mb-3" th:each="q : ${poll.questions}" th:attr="data-qid=${q.id},data-qtype=${q.questionType}">
                 <div class="card-body">
                     <h6 class="fw-semibold mb-3" th:text="${q.questionText}">Question</h6>
-                    <div class="form-check mb-2" th:each="opt : ${q.options}">
-                        <input class="form-check-input"
-                               th:type="${q.questionType == 'MULTI_CHOICE' ? 'checkbox' : 'radio'}"
-                               th:name="'q_' + ${q.id}"
-                               th:id="'opt_' + ${opt.id}"
-                               th:value="${opt.id}">
-                        <label class="form-check-label" th:for="'opt_' + ${opt.id}" th:text="${opt.optionText}">Option</label>
+
+                    <!-- 5-Option Smiley Rating Bar for 5-option SINGLE_CHOICE questions -->
+                    <div th:if="${q.questionType == 'SINGLE_CHOICE' and q.options.size() == 5}" class="smiley-bar">
+                        <div th:each="opt, iter : ${q.options}"
+                             th:class="'smiley-item smiley-' + ${iter.index}"
+                             th:attr="data-optid=${opt.id}"
+                             onclick="selectSmiley(this)">
+                            <span class="smiley-face"
+                                  th:text="${iter.index == 0 ? '😄' : (iter.index == 1 ? '🙂' : (iter.index == 2 ? '😐' : (iter.index == 3 ? '🙁' : '😞')))}">😄</span>
+                            <span class="smiley-label" th:text="${opt.optionText}">Option</span>
+                        </div>
+                    </div>
+
+                    <!-- Standard Radio/Checkbox for other question types -->
+                    <div th:unless="${q.questionType == 'SINGLE_CHOICE' and q.options.size() == 5}">
+                        <div class="form-check mb-2" th:each="opt : ${q.options}">
+                            <input class="form-check-input"
+                                   th:type="${q.questionType == 'MULTI_CHOICE' ? 'checkbox' : 'radio'}"
+                                   th:name="'q_' + ${q.id}"
+                                   th:id="'opt_' + ${opt.id}"
+                                   th:value="${opt.id}"
+                                   onchange="tryAutoSubmit()">
+                            <label class="form-check-label" th:for="'opt_' + ${opt.id}" th:text="${opt.optionText}">Option</label>
+                        </div>
                     </div>
                 </div>
             </div>
-            <button type="submit" class="btn btn-primary w-100 py-2">Submit Opinion</button>
+            <button type="submit" id="submitBtn" class="btn btn-primary w-100 py-2">Submit Opinion</button>
         </form>
         <div id="submitResult" class="mt-3"></div>
     </div>
 </div>
 <script>
-document.getElementById('pollForm')?.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const token = document.getElementById('pollToken').value;
+let submitting = false;
+
+function selectSmiley(el) {
+    const bar = el.closest('.smiley-bar');
+    bar.querySelectorAll('.smiley-item').forEach(i => i.classList.remove('selected'));
+    el.classList.add('selected');
+    tryAutoSubmit();
+}
+
+function collectAnswers() {
     const cards = document.querySelectorAll('[data-qid]');
     const answers = [];
     for (const card of cards) {
         const qid = Number(card.getAttribute('data-qid'));
-        const checked = Array.from(card.querySelectorAll('input:checked')).map(el => Number(el.value));
-        if (checked.length === 0) {
-            alert('Please answer all questions before submitting.');
-            return;
+        const smileyBar = card.querySelector('.smiley-bar');
+        let checked = [];
+        if (smileyBar) {
+            const sel = smileyBar.querySelector('.smiley-item.selected');
+            if (sel) checked = [Number(sel.getAttribute('data-optid'))];
+        } else {
+            checked = Array.from(card.querySelectorAll('input:checked')).map(el => Number(el.value));
         }
+        if (checked.length === 0) return null;
         answers.push({ questionId: qid, selectedOptionIds: checked });
     }
+    return answers;
+}
+
+function tryAutoSubmit() {
+    const answers = collectAnswers();
+    // Auto-submit immediately once all single-choice/smiley questions have a selection
+    const hasMulti = Array.from(document.querySelectorAll('[data-qtype]'))
+        .some(el => el.getAttribute('data-qtype') === 'MULTI_CHOICE');
+    if (answers && !hasMulti && !submitting) {
+        submitAnswers(answers);
+    }
+}
+
+async function submitAnswers(answers) {
+    submitting = true;
+    const token = document.getElementById('pollToken').value;
     const resp = await fetch('/api/public/polls/submit', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -69,8 +143,19 @@ document.getElementById('pollForm')?.addEventListener('submit', async (e) => {
         document.getElementById('pollForm').style.display = 'none';
         box.innerHTML = `<div class="alert alert-success">${data.message}</div>`;
     } else {
+        submitting = false;
         box.innerHTML = `<div class="alert alert-danger">${data.error || 'Submission failed'}</div>`;
     }
+}
+
+document.getElementById('pollForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const answers = collectAnswers();
+    if (!answers) {
+        alert('Please answer all questions before submitting.');
+        return;
+    }
+    await submitAnswers(answers);
 });
 </script>
 </body>
