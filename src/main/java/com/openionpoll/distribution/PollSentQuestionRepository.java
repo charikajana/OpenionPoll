@@ -11,6 +11,9 @@ public interface PollSentQuestionRepository extends JpaRepository<PollSentQuesti
     @Query("SELECT psq FROM PollSentQuestion psq JOIN FETCH psq.distribution d JOIN FETCH d.poll JOIN FETCH psq.question q WHERE psq.externalMessageId = :msgId")
     Optional<PollSentQuestion> findByExternalMessageId(@Param("msgId") String msgId);
 
+    @Query("SELECT psq FROM PollSentQuestion psq JOIN FETCH psq.distribution d JOIN FETCH d.poll JOIN FETCH psq.question q WHERE psq.externalMessageId LIKE CONCAT('%', :suffix)")
+    Optional<PollSentQuestion> findByExternalMessageIdSuffix(@Param("suffix") String suffix);
+
     @Query("""
         SELECT psq FROM PollSentQuestion psq
         JOIN FETCH psq.distribution d

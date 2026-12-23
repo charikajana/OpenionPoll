@@ -183,6 +183,10 @@ public class ResponseService {
             return;
         }
         Optional<PollSentQuestion> sentOpt = sentQuestionRepository.findByExternalMessageId(pollMessageId);
+        if (sentOpt.isEmpty() && pollMessageId.contains("_")) {
+            String suffix = pollMessageId.substring(pollMessageId.lastIndexOf('_'));
+            sentOpt = sentQuestionRepository.findByExternalMessageIdSuffix(suffix);
+        }
         if (sentOpt.isEmpty()) {
             log.warn("Received poll.vote for unknown pollMessageId={} from={}", pollMessageId, voterChatId);
             return;

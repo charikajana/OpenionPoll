@@ -4,6 +4,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
@@ -102,6 +104,32 @@ public class WahaWhatsAppAdapter implements WhatsAppGateway {
     @Override
     public void updateApiKey(String apiKey) {
         this.apiKeyRef.set(apiKey != null ? apiKey.trim() : "");
+        syncWebhookOnStartup();
+    }
+
+    @EventListener(ApplicationReadyEvent.class)
+    public void syncWebhookOnStartup() {
+        String key = apiKeyRef.get();
+        if (key == null || key.isBlank()) {
+            return;
+        }
+        try {
+            Map<String, Object> config = Map.of(
+                    "webhooks", List.of(Map.of(
+                            "url", webhookUrl,
+                            "events", List.of("message", "poll.vote")
+                    ))
+            );
+            restClient.put()
+                    .uri("/api/sessions/{session}", sessionName)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(Map.of("config", config))
+                    .retrieve()
+                    .toBodilessEntity();
+            log.info("Synced WAHA webhook URL to {}", webhookUrl);
+        } catch (Exception ex) {
+            log.debug("Could not sync WAHA webhook on startup: {}", ex.getMessage());
+        }
     }
 
     @Override

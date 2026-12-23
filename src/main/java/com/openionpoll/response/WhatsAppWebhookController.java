@@ -44,7 +44,7 @@ public class WhatsAppWebhookController {
                 String pollMsgId = extractPollMessageId(vote, payload);
                 String from = vote.get("from") != null ? String.valueOf(vote.get("from")) : null;
                 List<String> selectedOptions = extractSelectedOptions(vote.get("selectedOptions"));
-                log.debug("WAHA poll.vote webhook: pollMsgId={}, from={}, selected={}", pollMsgId, from, selectedOptions);
+                log.info("WAHA poll.vote webhook: pollMsgId={}, from={}, selected={}", pollMsgId, from, selectedOptions);
                 responseService.recordWhatsAppPollVote(pollMsgId, from, selectedOptions);
             }
         }
