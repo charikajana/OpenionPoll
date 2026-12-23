@@ -10,7 +10,10 @@
 <body class="bg-light">
 <nav class="navbar navbar-dark bg-dark px-4">
     <a href="/admin/dashboard" class="navbar-brand">← Back to Dashboard</a>
-    <span class="text-white fw-semibold" th:text="${analytics.title}">Poll Analytics</span>
+    <div class="d-flex align-items-center gap-3">
+        <span class="badge bg-success">Live (4s)</span>
+        <span class="text-white fw-semibold" th:text="${analytics.title}">Poll Analytics</span>
+    </div>
 </nav>
 
 <div class="container py-4">
@@ -23,25 +26,25 @@
         <div class="col-md-3">
             <div class="card text-center p-3 shadow-sm">
                 <div class="text-muted small">Invited</div>
-                <div class="fs-3 fw-bold" th:text="${analytics.totalInvited}">0</div>
+                <div id="kpiInvited" class="fs-3 fw-bold" th:text="${analytics.totalInvited}">0</div>
             </div>
         </div>
         <div class="col-md-3">
             <div class="card text-center p-3 shadow-sm">
                 <div class="text-muted small">WhatsApp Sent</div>
-                <div class="fs-3 fw-bold text-primary" th:text="${analytics.totalSent}">0</div>
+                <div id="kpiSent" class="fs-3 fw-bold text-primary" th:text="${analytics.totalSent}">0</div>
             </div>
         </div>
         <div class="col-md-3">
             <div class="card text-center p-3 shadow-sm">
                 <div class="text-muted small">Responses</div>
-                <div class="fs-3 fw-bold text-success" th:text="${analytics.totalVoted}">0</div>
+                <div id="kpiVoted" class="fs-3 fw-bold text-success" th:text="${analytics.totalVoted}">0</div>
             </div>
         </div>
         <div class="col-md-3">
             <div class="card text-center p-3 shadow-sm">
                 <div class="text-muted small">Response Rate</div>
-                <div class="fs-3 fw-bold" th:text="${analytics.responseRatePercent} + '%'">0%</div>
+                <div id="kpiRate" class="fs-3 fw-bold" th:text="${analytics.responseRatePercent} + '%'">0%</div>
             </div>
         </div>
     </div>
@@ -67,7 +70,7 @@
                 <ul class="list-group list-group-flush mt-3">
                     <li class="list-group-item d-flex justify-content-between" th:each="o : ${q.options}">
                         <span th:text="${o.optionText}">Option</span>
-                        <span><strong th:text="${o.voteCount}">0</strong> (<span th:text="${o.percentage}">0</span>%)</span>
+                        <span><strong th:id="'optCount_' + ${o.id}" th:text="${o.voteCount}">0</strong> (<span th:id="'optPct_' + ${o.id}" th:text="${o.percentage}">0</span>%)</span>
                     </li>
                 </ul>
             </div>
@@ -130,11 +133,15 @@
 </div>
 
 <script th:inline="javascript">
+    const pollId = /*[[${analytics.pollId}]]*/ 0;
+    const selectedGroup = /*[[${selectedGroup}]]*/ 'ALL';
     const questions = /*[[${analytics.questions}]]*/ [];
+    const charts = [];
+
     questions.forEach((q, idx) => {
         const ctx = document.getElementById('chart_' + idx);
         if (!ctx) return;
-        new Chart(ctx, {
+        const chart = new Chart(ctx, {
             type: 'bar',
             data: {
                 labels: q.options.map(o => o.optionText),
@@ -146,7 +153,33 @@
             },
             options: { responsive: true, plugins: { legend: { display: false } } }
         });
+        charts.push(chart);
     });
+
+    setInterval(async () => {
+        try {
+            const resp = await fetch(`/api/admin/polls/${pollId}/analytics?groupCode=${encodeURIComponent(selectedGroup)}`);
+            if (!resp.ok) return;
+            const data = await resp.json();
+            document.getElementById('kpiInvited').textContent = data.totalInvited;
+            document.getElementById('kpiSent').textContent = data.totalSent;
+            document.getElementById('kpiVoted').textContent = data.totalVoted;
+            document.getElementById('kpiRate').textContent = data.responseRatePercent + '%';
+
+            data.questions.forEach((q, idx) => {
+                if (charts[idx]) {
+                    charts[idx].data.datasets[0].data = q.options.map(o => o.voteCount);
+                    charts[idx].update('none');
+                }
+                q.options.forEach(o => {
+                    const c = document.getElementById('optCount_' + o.optionId);
+                    const p = document.getElementById('optPct_' + o.optionId);
+                    if (c) c.textContent = o.voteCount;
+                    if (p) p.textContent = o.percentage;
+                });
+            });
+        } catch (_) {}
+    }, 4000);
 </script>
 </body>
 </html>
