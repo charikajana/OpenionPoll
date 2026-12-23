@@ -14,7 +14,7 @@
     <groupId>com.openionpoll</groupId>
     <artifactId>opinion-poll</artifactId>
     <version>1.0.0</version>
-    <packaging>jar</packaging>
+    <packaging>war</packaging>
     <name>Opinion Poll</name>
     <description>Open-source WhatsApp-distributed Opinion Poll system</description>
 
