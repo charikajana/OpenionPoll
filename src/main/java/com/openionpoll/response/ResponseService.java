@@ -130,6 +130,54 @@ public class ResponseService {
     }
 
     @Transactional
+    public void submitSingleAnswer(String token, Long questionId, List<Long> selectedOptionIds) {
+        PollDistribution dist = distributionRepository.findByTokenForUpdate(token)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Invalid poll token"));
+
+        Poll poll = dist.getPoll();
+        validatePollOpen(poll);
+
+        Question question = poll.getQuestions().stream()
+                .filter(q -> q.getId().equals(questionId))
+                .findFirst()
+                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Invalid questionId: " + questionId));
+
+        if (selectedOptionIds == null || selectedOptionIds.isEmpty()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Please select an option");
+        }
+        if (question.getQuestionType() == QuestionType.SINGLE_CHOICE && selectedOptionIds.size() > 1) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Only one option allowed");
+        }
+
+        Map<Long, QuestionOption> optionMap = question.getOptions().stream()
+                .collect(Collectors.toMap(QuestionOption::getId, o -> o));
+
+        PollResponse response = responseRepository.findByDistributionId(dist.getId()).orElseGet(() -> {
+            PollResponse r = new PollResponse();
+            r.setPoll(poll);
+            r.setDistribution(dist);
+            return r;
+        });
+
+        response.getAnswers().removeIf(a -> a.getQuestion().getId().equals(questionId));
+
+        for (Long optId : new HashSet<>(selectedOptionIds)) {
+            QuestionOption opt = optionMap.get(optId);
+            if (opt == null) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid optionId: " + optId);
+            }
+            ResponseAnswer ra = new ResponseAnswer();
+            ra.setQuestion(question);
+            ra.setOption(opt);
+            response.addAnswer(ra);
+        }
+
+        responseRepository.save(response);
+        dist.setHasVoted(true);
+        distributionRepository.save(dist);
+    }
+
+    @Transactional
     public void recordWhatsAppPollVote(String pollMessageId, String voterChatId, List<String> selectedOptions) {
         if (pollMessageId == null || selectedOptions == null || selectedOptions.isEmpty()) {
             return;

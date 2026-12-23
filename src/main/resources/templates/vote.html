@@ -57,7 +57,10 @@
             <input type="hidden" id="pollToken" th:value="${token}">
             <div class="card shadow-sm mb-3" th:each="q : ${poll.questions}" th:attr="data-qid=${q.id},data-qtype=${q.questionType}">
                 <div class="card-body">
-                    <h6 class="fw-semibold mb-3" th:text="${q.questionText}">Question</h6>
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h6 class="fw-semibold mb-0" th:text="${q.questionText}">Question</h6>
+                        <span class="badge bg-success d-none saved-badge">Saved ✓</span>
+                    </div>
 
                     <!-- 5-Option Smiley Rating Bar for 5-option SINGLE_CHOICE questions -->
                     <div th:if="${q.questionType == 'SINGLE_CHOICE' and q.options.size() == 5}" class="smiley-bar">
@@ -79,7 +82,7 @@
                                    th:name="'q_' + ${q.id}"
                                    th:id="'opt_' + ${opt.id}"
                                    th:value="${opt.id}"
-                                   onchange="tryAutoSubmit()">
+                                   onchange="saveSingleQuestion(this.closest('[data-qid]'))">
                             <label class="form-check-label" th:for="'opt_' + ${opt.id}" th:text="${opt.optionText}">Option</label>
                         </div>
                     </div>
@@ -97,7 +100,30 @@ function selectSmiley(el) {
     const bar = el.closest('.smiley-bar');
     bar.querySelectorAll('.smiley-item').forEach(i => i.classList.remove('selected'));
     el.classList.add('selected');
-    tryAutoSubmit();
+    saveSingleQuestion(el.closest('[data-qid]'));
+}
+
+async function saveSingleQuestion(card) {
+    const token = document.getElementById('pollToken').value;
+    const qid = Number(card.getAttribute('data-qid'));
+    const smileyBar = card.querySelector('.smiley-bar');
+    let selectedOptionIds = [];
+    if (smileyBar) {
+        const sel = smileyBar.querySelector('.smiley-item.selected');
+        if (sel) selectedOptionIds = [Number(sel.getAttribute('data-optid'))];
+    } else {
+        selectedOptionIds = Array.from(card.querySelectorAll('input:checked')).map(el => Number(el.value));
+    }
+    if (selectedOptionIds.length === 0) return;
+
+    const resp = await fetch('/api/public/polls/answer', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token, questionId: qid, selectedOptionIds })
+    });
+    if (resp.ok) {
+        card.querySelector('.saved-badge')?.classList.remove('d-none');
+    }
 }
 
 function collectAnswers() {
@@ -150,12 +176,18 @@ async function submitAnswers(answers) {
 
 document.getElementById('pollForm')?.addEventListener('submit', async (e) => {
     e.preventDefault();
+    const cards = Array.from(document.querySelectorAll('[data-qid]'));
     const answers = collectAnswers();
     if (!answers) {
         alert('Please answer all questions before submitting.');
         return;
     }
-    await submitAnswers(answers);
+    for (const card of cards) {
+        await saveSingleQuestion(card);
+    }
+    document.getElementById('pollForm').style.display = 'none';
+    document.getElementById('submitResult').innerHTML =
+        '<div class="alert alert-success">Thank you! Your opinion has been recorded.</div>';
 });
 </script>
 </body>

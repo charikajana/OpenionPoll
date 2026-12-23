@@ -20,10 +20,17 @@ public class PublicPollController {
     }
 
     public record SubmitReq(@NotBlank String token, @NotEmpty List<ResponseService.AnswerSubmission> answers) {}
+    public record SingleAnswerReq(@NotBlank String token, Long questionId, @NotEmpty List<Long> selectedOptionIds) {}
 
     @GetMapping("/by-token/{token}")
     public ResponseService.PublicPollView getByToken(@PathVariable String token) {
         return responseService.getPollByToken(token);
+    }
+
+    @PostMapping("/answer")
+    public Map<String, String> submitSingleAnswer(@Valid @RequestBody SingleAnswerReq req) {
+        responseService.submitSingleAnswer(req.token(), req.questionId(), req.selectedOptionIds());
+        return Map.of("message", "Saved");
     }
 
     @PostMapping("/submit")
